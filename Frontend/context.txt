@@ -1,0 +1,208 @@
+src/
+|-- components/
+|   |-- NoteForm.js
+|   |-- NoteList.js
+|-- context/
+|   |-- NoteContext.js
+|-- App.js
+|-- index.js
+
+
+// src/context/NoteContext.js
+import React, { createContext, useState, useEffect } from 'react';
+
+const NoteContext = createContext();
+
+const NoteProvider = ({ children }) => {
+  const [notes, setNotes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  
+  const userId = 'someUserId'; // You should replace this with the actual logged-in user ID
+
+  useEffect(() => {
+    fetchNotes();
+  }, []);
+
+  const fetchNotes = async () => {
+    try {
+      const response = await fetch(`/notes/${userId}`);
+      const data = await response.json();
+      setNotes(data.notes);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const createNote = async (note) => {
+    try {
+      const response = await fetch(`/notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...note, userId }),
+      });
+      const newNote = await response.json();
+      setNotes([...notes, newNote.note]);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const updateNote = async (id, updatedNote) => {
+    try {
+      const response = await fetch(`/notes/${userId}/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedNote),
+      });
+      const result = await response.json();
+      setNotes(notes.map(note => note._id === id ? result.note : note));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const deleteNote = async (id) => {
+    try {
+      await fetch(`/notes/${userId}/${id}`, {
+        method: 'DELETE',
+      });
+      setNotes(notes.filter(note => note._id !== id));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <NoteContext.Provider value={{ notes, loading, error, createNote, updateNote, deleteNote }}>
+      {children}
+    </NoteContext.Provider>
+  );
+};
+
+export { NoteContext, NoteProvider };
+
+
+
+// src/components/NoteForm.js
+import React, { useState, useContext, useEffect } from 'react';
+import { NoteContext } from '../context/NoteContext';
+
+const NoteForm = ({ currentNote, setCurrentNote }) => {
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const { createNote, updateNote } = useContext(NoteContext);
+
+  useEffect(() => {
+    if (currentNote) {
+      setTitle(currentNote.title);
+      setContent(currentNote.content);
+    }
+  }, [currentNote]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const note = { title, content };
+
+    if (currentNote) {
+      updateNote(currentNote._id, note);
+    } else {
+      createNote(note);
+    }
+
+    setTitle('');
+    setContent('');
+    setCurrentNote(null);
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <input
+        type="text"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="Title"
+        required
+      />
+      <textarea
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        placeholder="Content"
+        required
+      ></textarea>
+      <button type="submit">{currentNote ? 'Update Note' : 'Create Note'}</button>
+    </form>
+  );
+};
+
+export default NoteForm;
+
+
+
+
+// src/components/NoteList.js
+import React, { useContext, useState } from 'react';
+import { NoteContext } from '../context/NoteContext';
+import NoteForm from './NoteForm';
+
+const NoteList = () => {
+  const { notes, loading, error, deleteNote } = useContext(NoteContext);
+  const [currentNote, setCurrentNote] = useState(null);
+
+  if (loading) return <p>Loading...</p>;
+  if (error) return <p>Error: {error}</p>;
+
+  return (
+    <div>
+      <NoteForm currentNote={currentNote} setCurrentNote={setCurrentNote} />
+      <ul>
+        {notes.map(note => (
+          <li key={note._id}>
+            <h3>{note.title}</h3>
+            <p>{note.content}</p>
+            <button onClick={() => setCurrentNote(note)}>Edit</button>
+            <button onClick={() => deleteNote(note._id)}>Delete</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+export default NoteList;
+
+
+
+// src/App.js
+import React from 'react';
+import { NoteProvider } from './context/NoteContext';
+import NoteList from './components/NoteList';
+
+const App = () => {
+  return (
+    <NoteProvider>
+      <div>
+        <h1>Note Taking App</h1>
+        <NoteList />
+      </div>
+    </NoteProvider>
+  );
+};
+
+export default App;
+
+
+
+// src/index.js
+import React from 'react';
+import ReactDOM from 'react-dom';
+import App from './App';
+
+ReactDOM.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+  document.getElementById('root')
+);
